@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dead-U | Catálogo Mayorista Dinámico</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Poppins', sans-serif; background-color: #0b0f19; color: #f8fafc; }
+    .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(148, 163, 184, 0.15); }
+  </style>
+</head>
+<body class="min-h-screen">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 glass border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-white">DEAD-U <span class="text-rose-500 font-normal">| Catálogo Mayorista</span></h1>
+        <p class="text-xs text-slate-400">Stock y precios actualizados en tiempo real</p>
+      </div>
+      <div class="flex flex-wrap gap-2 items-center">
+        <input id="searchInput" type="text" placeholder="Buscar producto, código o EAN..."
+               class="bg-slate-900/90 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-rose-500 w-64" />
+        <select id="catFilter" class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-rose-500">
+          <option value="">Todos los Rubros</option>
+        </select>
+        <select id="brandFilter" class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-rose-500">
+          <option value="">Todas las Marcas</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Stats bar -->
+  <main class="max-w-7xl mx-auto px-4 py-6">
+    <div class="flex items-center justify-between mb-6">
+      <p id="counter" class="text-sm text-slate-400">Cargando catálogo...</p>
+      <span class="text-xs px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Disponibilidad inmediata</span>
+    </div>
+
+    <!-- Grid -->
+    <div id="grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"></div>
+  </main>
+
+  <script>
+    // 1. Pegar acá el link CSV publicado de la pestaña TIENDA_PUBLICA (Archivo > Compartir > Publicar en la web > TIENDA_PUBLICA > CSV)
+    const SHEET_CSV_URL = "PEGAR_AQUI_URL_CSV_DE_TIENDA_PUBLICA";
+    // 2. Número de WhatsApp de Dead-U (sin + ni espacios)
+    const WHATSAPP_NUM = "5491100000000";
+
+    let allProducts = [];
+
+    function formatARS(val) {
+      const n = Number(String(val).replace(/[^0-9.-]+/g, "")) || 0;
+      return new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
+    }
+
+    function render(list) {
+      const grid = document.getElementById('grid');
+      const counter = document.getElementById('counter');
+      counter.textContent = `Mostrando ${list.length} productos disponibles`;
+      grid.innerHTML = list.slice(0, 200).map(p => {
+        const msg = encodeURIComponent(`Hola Dead-U! Quiero consultar/pedir: ${p.Producto} (Cód: ${p.Código}) - ${formatARS(p['Precio Venta'])}`);
+        return `
+          <div class="glass rounded-2xl overflow-hidden flex flex-col justify-between hover:border-rose-500/40 transition">
+            <div>
+              <div class="bg-white h-48 flex items-center justify-center p-3">
+                <img src="${p['URL Imagen']}" alt="${p.Producto}" loading="lazy"
+                     onerror="this.src='https://placehold.co/300x300/1e293b/94a3b8?text=Sin+Imagen'"
+                     class="max-h-full max-w-full object-contain" />
+              </div>
+              <div class="p-4">
+                <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+                  <span class="font-mono text-rose-400">${p.Código}</span>
+                  <span>${p.Marca || ''}</span>
+                </div>
+                <h2 class="text-sm font-semibold text-white line-clamp-2 mb-2">${p.Producto}</h2>
+                <p class="text-[11px] text-slate-400">${p.Rubro || ''}</p>
+                ${p.EAN ? `<p class="text-[10px] text-slate-500 font-mono mt-1">EAN: ${p.EAN}</p>` : ''}
+              </div>
+            </div>
+            <div class="px-4 pb-4 pt-2 border-t border-slate-800/80 flex items-center justify-between">
+              <div>
+                <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Precio</span>
+                <span class="text-lg font-bold text-emerald-400">${formatARS(p['Precio Venta'])}</span>
+              </div>
+              <a href="https://wa.me/${WHATSAPP_NUM}?text=${msg}" target="_blank"
+                 class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium px-3.5 py-2 rounded-xl transition">
+                Pedir
+              </a>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function applyFilters() {
+      const q = document.getElementById('searchInput').value.toLowerCase().trim();
+      const cat = document.getElementById('catFilter').value;
+      const brand = document.getElementById('brandFilter').value;
+
+      const filtered = allProducts.filter(p => {
+        const matchQ = !q ||
+          (p.Producto && p.Producto.toLowerCase().includes(q)) ||
+          (p.Código && p.Código.toLowerCase().includes(q)) ||
+          (p.EAN && String(p.EAN).includes(q));
+        const matchCat = !cat || (p.Rubro && p.Rubro.startsWith(cat));
+        const matchBrand = !brand || p.Marca === brand;
+        return matchQ && matchCat && matchBrand;
+      });
+      render(filtered);
+    }
+
+    Papa.parse(SHEET_CSV_URL, {
+      download: true,
+      header: true,
+      skipEmptyLines: true,
+      complete: function(results) {
+        allProducts = results.data.filter(r => r.Código && r.Producto);
+        const cats = [...new Set(allProducts.map(p => (p.Rubro || '').split('::')[0].trim()).filter(Boolean))].sort();
+        const brands = [...new Set(allProducts.map(p => (p.Marca || '').trim()).filter(Boolean))].sort();
+
+        const catSel = document.getElementById('catFilter');
+        cats.forEach(c => catSel.innerHTML += `<option value="${c}">${c}</option>`);
+
+        const brandSel = document.getElementById('brandFilter');
+        brands.forEach(b => brandSel.innerHTML += `<option value="${b}">${b}</option>`);
+
+        render(allProducts);
+      }
+    });
+
+    document.getElementById('searchInput').addEventListener('input', applyFilters);
+    document.getElementById('catFilter').addEventListener('change', applyFilters);
+    document.getElementById('brandFilter').addEventListener('change', applyFilters);
+  </script>
+</body>
+</html>
