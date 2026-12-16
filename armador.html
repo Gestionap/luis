@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dead-U | Armador de Catálogo PDF</title>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Poppins', sans-serif;
+      background: #0b0f19;
+      color: #f8fafc;
+      line-height: 1.4;
+    }
+
+    /* --- PANEL DE CONTROL (SOLO PANTALLA) --- */
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(15, 23, 42, 0.95);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid #1e293b;
+      padding: 14px 20px;
+    }
+
+    .container { max-width: 1240px; margin: 0 auto; }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .row + .row { margin-top: 10px; }
+
+    input[type="text"], input[type="number"], select {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 13px;
+      color: #f8fafc;
+      font-family: inherit;
+    }
+    input[type="text"]:focus, input[type="number"]:focus, select:focus {
+      outline: none;
+      border-color: #f43f5e;
+    }
+
+    button {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    button:hover { background: #334155; }
+
+    button.primary {
+      background: #e11d48;
+      border-color: #e11d48;
+      color: #fff;
+      font-weight: 600;
+    }
+    button.primary:hover { background: #f43f5e; }
+
+    label.chk {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: #cbd5e1;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .stats {
+      margin-left: auto;
+      font-size: 12.5px;
+      color: #34d399;
+      font-weight: 500;
+    }
+
+    /* --- SELECTOR DE PRODUCTOS (SOLO PANTALLA) --- */
+    .selector-box {
+      max-width: 1240px;
+      margin: 16px auto;
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      padding: 12px;
+      max-height: 270px;
+      overflow-y: auto;
+    }
+
+    .selector-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 6px;
+    }
+
+    .sel-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .sel-item:hover { background: #1e293b; }
+    .sel-item.checked {
+      background: rgba(225, 29, 72, 0.14);
+      border-color: rgba(244, 63, 94, 0.45);
+    }
+    .sel-code { font-family: monospace; color: #fb7185; font-size: 11px; }
+    .sel-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sel-price { color: #34d399; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    /* --- HOJA A4 (VISTA PREVIA E IMPRESIÓN) --- */
+    .sheet {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 20px auto 60px;
+      background: #ffffff;
+      color: #0f172a;
+      padding: 12mm;
+      border-radius: 6px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .pdf-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      border-bottom: 2px solid #0f172a;
+      padding-bottom: 6mm;
+      margin-bottom: 7mm;
+    }
+
+    .pdf-brand {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #e11d48;
+    }
+
+    .pdf-title {
+      font-size: 21px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.2;
+    }
+
+    .pdf-sub {
+      font-size: 11.5px;
+      color: #475569;
+      margin-top: 2px;
+    }
+
+    .pdf-meta {
+      text-align: right;
+      font-size: 11px;
+      color: #475569;
+    }
+
+    .pdf-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5.5mm;
+    }
+
+    .card {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 3.5mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      break-inside: avoid;
+      page-break-inside: avoid;
+      background: #fff;
+    }
+
+    .card-img {
+      width: 100%;
+      height: 36mm;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 2.5mm;
+    }
+    .card-img img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+
+    .card-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9px;
+      color: #64748b;
+      margin-bottom: 1mm;
+    }
+    .card-code { font-family: monospace; color: #e11d48; font-weight: 600; }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: #0f172a;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      min-height: 2.8em;
+    }
+
+    .card-ean {
+      font-family: monospace;
+      font-size: 8.5px;
+      color: #94a3b8;
+      margin-top: 1.5mm;
+    }
+
+    .card-price {
+      margin-top: 2.5mm;
+      padding-top: 2mm;
+      border-top: 1px solid #f1f5f9;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #059669;
+    }
+
+    .empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 40px 20px;
+      color: #64748b;
+      font-size: 13px;
+    }
+
+    @page {
+      size: A4 portrait;
+      margin: 10mm;
+    }
+
+    @media print {
+      body { background: #fff; }
+      .no-print { display: none !important; }
+      .sheet {
+        width: 100%;
+        min-height: auto;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+        border-radius: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- PANEL SUPERIOR -->
+  <div class="toolbar no-print">
+    <div class="container">
+      <div class="row">
+        <input type="text" id="inpTitle" value="Catálogo Mayorista Dead-U" placeholder="Título del PDF" style="width: 240px;" />
+        <input type="text" id="inpSub" value="Precios mayoristas · Stock sujeto a disponibilidad" placeholder="Bajada o condiciones" style="flex: 1; min-width: 220px;" />
+        <label class="chk" title="Ajuste porcentual rápido (ej: -10 para descuento o 15 para recargo)">
+          Ajuste %:
+          <input type="number" id="inpAdj" value="0" step="1" style="width: 72px;" />
+        </label>
+        <label class="chk">
+          <input type="checkbox" id="chkPrice" checked />
+          Con precios
+        </label>
+        <label class="chk">
+          <input type="checkbox" id="chkEan" />
+          Con EAN
+        </label>
+        <button class="primary" onclick="window.print()">Guardar PDF</button>
+      </div>
+
+      <div class="row">
+        <input type="text" id="inpSearch" placeholder="Buscar producto, código o EAN..." style="width: 240px;" />
+        <select id="selCat"><option value="">Todos los Rubros</option></select>
+        <select id="selBrand"><option value="">Todas las Marcas</option></select>
+        <button onclick="bulkSelect(true)">Tildar filtrados</button>
+        <button onclick="bulkSelect(false)">Destildar filtrados</button>
+        <button onclick="clearSelection()">Limpiar</button>
+        <button onclick="saveSelection()">Guardar sel.</button>
+        <button onclick="loadSelection()">Cargar sel.</button>
+        <span class="stats" id="stats">0 seleccionados</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- SELECTOR DE PRODUCTOS -->
+  <div class="selector-box no-print">
+    <div class="selector-grid" id="selectorGrid">
+      <div class="empty">Cargando planilla...</div>
+    </div>
+  </div>
+
+  <!-- HOJA A4 -->
+  <div class="sheet">
+    <header class="pdf-header">
+      <div>
+        <div class="pdf-brand">DEAD-U · Catálogo Mayorista</div>
+        <div class="pdf-title" id="outTitle">Catálogo Mayorista Dead-U</div>
+        <div class="pdf-sub" id="outSub">Precios mayoristas · Stock sujeto a disponibilidad</div>
+      </div>
+      <div class="pdf-meta">
+        <div>Fecha: <strong id="outDate"></strong></div>
+        <div id="outCount">0 productos</div>
+        <div id="outWa"></div>
+      </div>
+    </header>
+
+    <main class="pdf-grid" id="pdfGrid"></main>
+  </div>
+
+  <script>
+    // Pegar acá el MISMO link CSV publicado que en index.html
+    const SHEET_CSV_URL = "PEGAR_AQUI_URL_CSV_DE_TIENDA_PUBLICA";
+    const WHATSAPP_NUM = "5491100000000";
+    const STORAGE_KEY = "deadu_armador_sel_v1";
+
+    let allProducts = [];
+    let selectedCodes = new Set();
+
+    function parsePrice(val) {
+      return Number(String(val || 0).replace(/[^0-9.-]+/g, "")) || 0;
+    }
+
+    function formatARS(val) {
+      return new Intl.NumberFormat('es-AR', {
+        style: 'currency',
+        currency: 'ARS',
+        maximumFractionDigits: 0
+      }).format(Math.round(val));
+    }
+
+    function getFiltered() {
+      const q = document.getElementById('inpSearch').value.toLowerCase().trim();
+      const cat = document.getElementById('selCat').value;
+      const brand = document.getElementById('selBrand').value;
+
+      return allProducts.filter(p => {
+        const matchQ = !q ||
+          (p.Producto && p.Producto.toLowerCase().includes(q)) ||
+          (p.Código && p.Código.toLowerCase().includes(q)) ||
+          (p.EAN && String(p.EAN).includes(q));
+        const matchCat = !cat || (p.Rubro && p.Rubro.startsWith(cat));
+        const matchBrand = !brand || p.Marca === brand;
+        return matchQ && matchCat && matchBrand;
+      });
+    }
+
+    function toggleCode(code) {
+      if (selectedCodes.has(code)) selectedCodes.delete(code);
+      else selectedCodes.add(code);
+      render();
+    }
+
+    function bulkSelect(state) {
+      getFiltered().forEach(p => {
+        if (state) selectedCodes.add(p.Código);
+        else selectedCodes.delete(p.Código);
+      });
+      render();
+    }
+
+    function clearSelection() {
+      selectedCodes.clear();
+      render();
+    }
+
+    function saveSelection() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([...selectedCodes]));
+      alert(`Selección guardada (${selectedCodes.size} productos).`);
+    }
+
+    function loadSelection() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return alert("No hay ninguna selección guardada en este navegador.");
+      selectedCodes = new Set(JSON.parse(raw));
+      render();
+    }
+
+    function render() {
+      const filtered = getFiltered();
+      const adj = Number(document.getElementById('inpAdj').value || 0);
+      const factor = 1 + (adj / 100);
+      const showPrice = document.getElementById('chkPrice').checked;
+      const showEan = document.getElementById('chkEan').checked;
+
+      // 1. Lista tildable arriba
+      const selGrid = document.getElementById('selectorGrid');
+      if (!filtered.length) {
+        selGrid.innerHTML = `<div class="empty">No hay productos que coincidan con el filtro.</div>`;
+      } else {
+        selGrid.innerHTML = filtered.slice(0, 400).map(p => {
+          const checked = selectedCodes.has(p.Código);
+          const finalPrice = parsePrice(p['Precio Venta']) * factor;
+          const safeCode = p.Código.replace(/'/g, "\\'");
+          return `
+            <label class="sel-item ${checked ? 'checked' : ''}">
+              <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleCode('${safeCode}')" />
+              <span class="sel-code">${p.Código}</span>
+              <span class="sel-name" title="${p.Producto}">${p.Producto}</span>
+              <span class="sel-price">${formatARS(finalPrice)}</span>
+            </label>
+          `;
+        }).join('');
+      }
+
+      // 2. Vista previa A4
+      const chosen = allProducts.filter(p => selectedCodes.has(p.Código));
+      const pdfGrid = document.getElementById('pdfGrid');
+
+      if (!chosen.length) {
+        pdfGrid.innerHTML = `<div class="empty">Tildá productos arriba (o filtrá por rubro/marca y tocá <strong>"Tildar filtrados"</strong>) para armar el catálogo.</div>`;
+      } else {
+        pdfGrid.innerHTML = chosen.map(p => {
+          const finalPrice = parsePrice(p['Precio Venta']) * factor;
+          return `
+            <div class="card">
+              <div>
+                <div class="card-img">
+                  <img src="${p['URL Imagen']}" alt="${p.Producto}"
+                       onerror="this.src='https://placehold.co/300x300/f1f5f9/64748b?text=Sin+Imagen'" />
+                </div>
+                <div class="card-meta">
+                  <span class="card-code">${p.Código}</span>
+                  <span>${p.Marca || ''}</span>
+                </div>
+                <div class="card-title">${p.Producto}</div>
+                ${showEan && p.EAN ? `<div class="card-ean">EAN: ${p.EAN}</div>` : ''}
+              </div>
+              ${showPrice ? `<div class="card-price">${formatARS(finalPrice)}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      const pages = Math.max(1, Math.ceil(chosen.length / 9));
+      document.getElementById('stats').textContent = `${chosen.length} seleccionados (~${pages} pág. A4)`;
+      document.getElementById('outCount').textContent = `${chosen.length} producto${chosen.length === 1 ? '' : 's'}`;
+    }
+
+    document.getElementById('outDate').textContent = new Date().toLocaleDateString('es-AR');
+    if (WHATSAPP_NUM && WHATSAPP_NUM !== "5491100000000") {
+      document.getElementById('outWa').textContent = `WhatsApp: +${WHATSAPP_NUM}`;
+    }
+
+    Papa.parse(SHEET_CSV_URL, {
+      download: true,
+      header: true,
+      skipEmptyLines: true,
+      complete: function(results) {
+        allProducts = results.data.filter(r => r.Código && r.Producto);
+        const cats = [...new Set(allProducts.map(p => (p.Rubro || '').split('::')[0].trim()).filter(Boolean))].sort();
+        const brands = [...new Set(allProducts.map(p => (p.Marca || '').trim()).filter(Boolean))].sort();
+
+        const selCat = document.getElementById('selCat');
+        cats.forEach(c => selCat.innerHTML += `<option value="${c}">${c}</option>`);
+
+        const selBrand = document.getElementById('selBrand');
+        brands.forEach(b => selBrand.innerHTML += `<option value="${b}">${b}</option>`);
+
+        render();
+      },
+      error: function() {
+        document.getElementById('selectorGrid').innerHTML =
+          `<div class="empty">Falta configurar <code>SHEET_CSV_URL</code> con el link CSV publicado de <code>TIENDA_PUBLICA</code>.</div>`;
+      }
+    });
+
+    ['inpSearch', 'selCat', 'selBrand', 'inpAdj', 'chkPrice', 'chkEan'].forEach(id => {
+      document.getElementById(id).addEventListener('input', render);
+      document.getElementById(id).addEventListener('change', render);
+    });
+
+    document.getElementById('inpTitle').addEventListener('input', e => {
+      document.getElementById('outTitle').textContent = e.target.value || 'Catálogo Mayorista Dead-U';
+    });
+
+    document.getElementById('inpSub').addEventListener('input', e => {
+      document.getElementById('outSub').textContent = e.target.value;
+    });
+  </script>
+</body>
+</html>
